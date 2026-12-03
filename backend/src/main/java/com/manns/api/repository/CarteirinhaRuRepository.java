@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CarteirinhaRuRepository extends JpaRepository<CarteirinhaRu, UUID> {
 
     Optional<CarteirinhaRu> findFirstByUsuarioIdOrderByAtualizadoEmDesc(UUID usuarioId);
+
+    boolean existsByUsuarioId(UUID usuarioId);
 }

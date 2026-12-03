@@ -1,0 +1,79 @@
+### 1. Login para capturar {{auth_token}}
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "pedro@ufal.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("auth_token", response.body.token); %}
+
+### 2. Listar orçamentos da competência 11/2026
+GET http://localhost:8080/api/orcamentos?mes=11&ano=2026
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 3. Listar metas financeiras (Cofrinhos)
+GET http://localhost:8080/api/metas
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 4. Consultar carteira de investimentos na Bolsa
+GET http://localhost:8080/api/investimentos
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 5. Consultar carteirinha e histórico do RU
+GET http://localhost:8080/api/ru
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 6. Recarregar carteirinha do RU via conta Nubank seed
+POST http://localhost:8080/api/ru/recargas
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contaOrigemId": "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22",
+  "valor": 15.00
+}
+
+### 7. Registrar consumo no RU (Torta R$ 1,00)
+POST http://localhost:8080/api/ru/consumos
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "tipoItem": "TORTA",
+  "valor": 1.00
+}
+
+### 8. Listar livros da biblioteca
+GET http://localhost:8080/api/biblioteca/livros
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 9. Listar multas pendentes da biblioteca
+GET http://localhost:8080/api/biblioteca/multas?status=PENDENTE
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+> {%
+  if (response.body && response.body.length > 0) {
+    client.global.set("multa_id", response.body[0].id);
+  }
+%}
+
+### 10. Pagar multa selecionada com a conta Nubank seed
+POST http://localhost:8080/api/biblioteca/multas/{{multa_id}}/pagar
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contaPagamentoId": "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22"
+}

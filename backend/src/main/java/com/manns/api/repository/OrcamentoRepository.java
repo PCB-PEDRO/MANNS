@@ -2,6 +2,7 @@ package com.manns.api.repository;
 
 import com.manns.api.model.Orcamento;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -25,4 +26,21 @@ public interface OrcamentoRepository extends JpaRepository<Orcamento, UUID> {
     );
 
     boolean existsByCategoriaId(UUID categoriaId);
+
+    Optional<Orcamento> findByIdAndUsuarioId(UUID id, UUID usuarioId);
+
+    boolean existsByUsuarioIdAndCategoriaIdAndMesAndAno(
+        UUID usuarioId,
+        UUID categoriaId,
+        Integer mes,
+        Integer ano
+    );
+
+    boolean existsByUsuarioIdAndCategoriaIdAndMesAndAnoAndIdNot(
+        UUID usuarioId,
+        UUID categoriaId,
+        Integer mes,
+        Integer ano,
+        UUID id
+    );
 }
