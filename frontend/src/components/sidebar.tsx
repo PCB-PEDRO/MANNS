@@ -3,6 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import { 
   Home, 
   CalendarRange, 
@@ -61,6 +62,14 @@ const secondaryItems = [
 
 export default function Sidebar() {
   const pathname = usePathname();
+  const { user, logout } = useAuth();
+
+  const initials = (user?.nome || "Estudante")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "MN";
 
   return (
     <aside className="hidden md:flex w-64 h-screen bg-[#0D0B18] border-r border-white/5 flex-col justify-between p-5 fixed left-0 top-0 select-none z-50">
@@ -163,20 +172,26 @@ export default function Sidebar() {
         <div className="h-[1px] bg-white/5" />
 
         {/* Perfil */}
-        <div className="p-2.5 rounded-2xl bg-[#151226]/60 border border-white/5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#9D4EDD] to-[#4DE8B3] flex items-center justify-center text-xs font-bold text-black shadow-inner">
-              AM
+        <div className="p-2.5 rounded-2xl bg-[#151226]/60 border border-white/5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#9D4EDD] to-[#4DE8B3] flex items-center justify-center text-xs font-bold text-black shadow-inner shrink-0">
+              {initials}
             </div>
-            <div className="flex flex-col text-xs">
-              <span className="font-semibold text-white tracking-wide">Arthur Mendes</span>
-              <span className="text-[11px] text-zinc-400">Ciência da Computação</span>
+            <div className="flex flex-col text-xs min-w-0">
+              <span className="font-semibold text-white tracking-wide truncate">
+                {user?.nome || "Estudante"}
+              </span>
+              <span className="text-[11px] text-zinc-400 truncate">
+                {user?.curso || user?.universidade || "Conta Universitária"}
+              </span>
             </div>
           </div>
           <button 
             type="button"
+            onClick={logout}
+            title="Sair da conta"
             aria-label="Terminar sessão"
-            className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/5 transition-colors"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer shrink-0"
           >
             <LogOut size={16} />
           </button>

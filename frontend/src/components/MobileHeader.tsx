@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   Menu,
   X,
@@ -72,7 +73,15 @@ const secondaryMenuItems = [
 
 export default function MobileHeader() {
   const pathname = usePathname();
+  const { user, logout } = useAuth();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  const initials = (user?.nome || "Estudante")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "MN";
 
   // Fecha o drawer automaticamente ao mudar de rota
   useEffect(() => {
@@ -279,24 +288,29 @@ export default function MobileHeader() {
 
           {/* Rodapé do Drawer com Perfil */}
           <div className="pt-4 mt-6 border-t border-white/[0.07]">
-            <div className="p-3 rounded-2xl bg-[#151226]/80 border border-white/5 flex items-center justify-between">
-              <div className="flex items-center gap-3">
+            <div className="p-3 rounded-2xl bg-[#151226]/80 border border-white/5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#9D4EDD] to-[#4DE8B3] flex items-center justify-center text-xs font-bold text-black shadow-inner shrink-0">
-                  AM
+                  {initials}
                 </div>
-                <div className="flex flex-col text-xs">
-                  <span className="font-semibold text-white tracking-wide">
-                    Arthur Mendes
+                <div className="flex flex-col text-xs min-w-0">
+                  <span className="font-semibold text-white tracking-wide truncate">
+                    {user?.nome || "Estudante"}
                   </span>
-                  <span className="text-[11px] text-zinc-400">
-                    Ciência da Computação
+                  <span className="text-[11px] text-zinc-400 truncate">
+                    {user?.curso || user?.universidade || "Conta Universitária"}
                   </span>
                 </div>
               </div>
               <button
                 type="button"
+                onClick={() => {
+                  setIsDrawerOpen(false);
+                  logout();
+                }}
+                title="Sair da conta"
                 aria-label="Terminar sessão"
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-500 hover:text-zinc-300 hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-500 hover:text-rose-400 hover:bg-white/5 transition-colors cursor-pointer shrink-0"
               >
                 <LogOut size={17} />
               </button>

@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useTheme } from "@/components/theme-provider";
+import { useTheme, type Theme } from "@/components/theme-provider";
+import { useAuth } from "@/contexts/AuthContext";
+import { ApiError } from "@/lib/api";
 import {
   User,
   Settings2,
@@ -40,22 +42,31 @@ interface BankConnection {
   initials: string;
 }
 
+type ConfigTab = "perfil" | "preferencias" | "notificacoes" | "conexoes" | "seguranca";
+
 export default function ConfiguracoesPage() {
   const { theme, setTheme } = useTheme();
+  const { user, updateProfile } = useAuth();
 
   // 1. Navegação de Abas
-  const [activeTab, setActiveTab] = useState<
-    "perfil" | "preferencias" | "notificacoes" | "conexoes" | "seguranca"
-  >("perfil");
+  const [activeTab, setActiveTab] = useState<ConfigTab>("perfil");
 
-  // 2. Estados de Perfil
-  const [userName, setUserName] = useState("Arthur Mendes");
-  const [userEmail, setUserEmail] = useState("arthur.mendes@universidade.edu.br");
-  const [userPhone, setUserPhone] = useState("(11) 98765-4321");
-  const [university, setUniversity] = useState("Universidade Federal (UFC)");
-  const [course, setCourse] = useState("Ciência da Computação");
-  const [semester, setSemester] = useState("5º Semestre");
-  const [studentId, setStudentId] = useState("2023018492");
+  // 2. Estados de Perfil (sincronizados com o usuário autenticado)
+  const [userName, setUserName] = useState(() => user?.nome ?? "");
+  const [userEmail] = useState(() => user?.email ?? "");
+  const [university, setUniversity] = useState(() => user?.universidade ?? "");
+  const [course, setCourse] = useState(() => user?.curso ?? "");
+  const [semester, setSemester] = useState(() => user?.semestre ?? "");
+  const [studentId, setStudentId] = useState(() => user?.matriculaRa ?? "");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isSavingTheme, setIsSavingTheme] = useState(false);
+
+  const initials = (userName || user?.nome || "Estudante")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "")
+    .join("") || "MN";
 
   // 3. Estados de Preferências
   const [hideBalances, setHideBalances] = useState(false);
@@ -126,10 +137,70 @@ export default function ConfiguracoesPage() {
     }, 3200);
   };
 
-  // Salvar Perfil
-  const handleSaveProfile = (e: React.FormEvent) => {
+  // Salvar Perfil no Back-end (PUT /api/usuarios/me)
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    showToast("Informações do perfil salvas com sucesso!");
+    if (!userName.trim()) {
+      showToast("O nome completo é obrigatório.");
+      return;
+    }
+
+    setIsSavingProfile(true);
+    try {
+      const updated = await updateProfile({
+        nome: userName.trim(),
+        universidade: university.trim() || null,
+        curso: course.trim() || null,
+        semestre: semester.trim() || null,
+        matriculaRa: studentId.trim() || null,
+        tema: theme === "light" ? "LIGHT" : "DARK",
+      });
+      setUserName(updated.nome);
+      setUniversity(updated.universidade ?? "");
+      setCourse(updated.curso ?? "");
+      setSemester(updated.semestre ?? "");
+      setStudentId(updated.matriculaRa ?? "");
+      showToast("Perfil salvo e sincronizado com o servidor!");
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível salvar as alterações do perfil."
+      );
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  // Alternar e Persistir Tema no Back-end (PUT /api/usuarios/me)
+  const handleChangeTheme = async (newTheme: Theme) => {
+    const previousTheme = theme;
+    setTheme(newTheme);
+    setIsSavingTheme(true);
+    try {
+      await updateProfile({
+        nome: (userName || user?.nome || "Estudante").trim(),
+        universidade: (university || user?.universidade || "").trim() || null,
+        curso: (course || user?.curso || "").trim() || null,
+        semestre: (semester || user?.semestre || "").trim() || null,
+        matriculaRa: (studentId || user?.matriculaRa || "").trim() || null,
+        tema: newTheme === "light" ? "LIGHT" : "DARK",
+      });
+      showToast(
+        newTheme === "light"
+          ? "Tema claro ativado e salvo na sua conta!"
+          : "Tema escuro ativado e salvo na sua conta!"
+      );
+    } catch (err) {
+      setTheme(previousTheme);
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível salvar a preferência de tema."
+      );
+    } finally {
+      setIsSavingTheme(false);
+    }
   };
 
   // Alterar Senha
@@ -233,13 +304,15 @@ export default function ConfiguracoesPage() {
 
       {/* 2. NAVEGAÇÃO EM ABAS (ESTILO SEGMENTED CONTROL) */}
       <div className="flex items-center gap-1.5 p-1.5 bg-[#131024] border border-white/5 rounded-2xl overflow-x-auto scrollbar-none">
-        {[
-          { id: "perfil", label: "Meu Perfil", icon: User },
-          { id: "preferencias", label: "Preferências", icon: Sliders },
-          { id: "notificacoes", label: "Notificações", icon: Bell },
-          { id: "conexoes", label: "Bancos & Conexões", icon: Landmark },
-          { id: "seguranca", label: "Segurança", icon: ShieldCheck },
-        ].map((tab) => {
+        {(
+          [
+            { id: "perfil", label: "Meu Perfil", icon: User },
+            { id: "preferencias", label: "Preferências", icon: Sliders },
+            { id: "notificacoes", label: "Notificações", icon: Bell },
+            { id: "conexoes", label: "Bancos & Conexões", icon: Landmark },
+            { id: "seguranca", label: "Segurança", icon: ShieldCheck },
+          ] as const
+        ).map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
 
@@ -247,7 +320,7 @@ export default function ConfiguracoesPage() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id as any)}
+              onClick={() => setActiveTab(tab.id)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 isActive
                   ? "bg-[#1C1832] text-[#D6B2FF] border border-[#D6B2FF]/30 shadow-sm"
@@ -271,7 +344,7 @@ export default function ConfiguracoesPage() {
             <div className="flex items-center gap-4">
               <div className="relative group">
                 <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#9D4EDD] to-[#4DE8B3] flex items-center justify-center text-lg font-bold text-black shadow-lg">
-                  AM
+                  {initials}
                 </div>
                 <button
                   type="button"
@@ -334,13 +407,13 @@ export default function ConfiguracoesPage() {
 
               <div className="space-y-1">
                 <label className="text-[11px] text-zinc-400 font-medium block">
-                  E-mail Institucional (.edu)
+                  E-mail Institucional
                 </label>
                 <input
                   type="email"
                   value={userEmail}
-                  onChange={(e) => setUserEmail(e.target.value)}
-                  className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  readOnly
+                  className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-zinc-400 opacity-80 cursor-not-allowed focus:outline-none"
                 />
               </div>
 
@@ -396,9 +469,10 @@ export default function ConfiguracoesPage() {
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-[#D6B2FF] hover:bg-[#c79efc] text-[#0B0914] font-bold text-xs transition-colors cursor-pointer shadow-md"
+                disabled={isSavingProfile}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D6B2FF] hover:bg-[#c79efc] text-[#0B0914] font-bold text-xs transition-colors cursor-pointer shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Salvar Alterações
+                {isSavingProfile ? "Salvando..." : "Salvar Alterações"}
               </button>
             </div>
           </form>
@@ -428,11 +502,9 @@ export default function ConfiguracoesPage() {
               {/* Opção Tema Escuro */}
               <button
                 type="button"
-                onClick={() => {
-                  setTheme("dark");
-                  showToast("Tema escuro ativado com sucesso!");
-                }}
-                className={`relative p-5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 min-h-[44px] ${
+                disabled={isSavingTheme}
+                onClick={() => void handleChangeTheme("dark")}
+                className={`relative p-5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 min-h-[44px] disabled:opacity-70 ${
                   theme === "dark"
                     ? "bg-[#1C1832] border-[#D6B2FF] shadow-[0_0_15px_rgba(214,178,255,0.15)] ring-1 ring-[#D6B2FF]/40"
                     : "bg-[#19152B] border-white/5 hover:border-white/20"
@@ -477,11 +549,9 @@ export default function ConfiguracoesPage() {
               {/* Opção Tema Claro */}
               <button
                 type="button"
-                onClick={() => {
-                  setTheme("light");
-                  showToast("Tema claro ativado com sucesso!");
-                }}
-                className={`relative p-5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 min-h-[44px] ${
+                disabled={isSavingTheme}
+                onClick={() => void handleChangeTheme("light")}
+                className={`relative p-5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 min-h-[44px] disabled:opacity-70 ${
                   theme === "light"
                     ? "bg-[#1C1832] border-[#D6B2FF] shadow-[0_0_15px_rgba(214,178,255,0.15)] ring-1 ring-[#D6B2FF]/40"
                     : "bg-[#19152B] border-white/5 hover:border-white/20"

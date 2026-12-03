@@ -1,11 +1,14 @@
 "use client";
 
+import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import Image from "next/image";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import Sidebar from "@/components/sidebar";
 import MobileHeader from "@/components/MobileHeader";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function AppLayout({
   children,
@@ -14,7 +17,19 @@ export default function AppLayout({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { isAuthenticated, isLoading } = useAuth();
+
+  const isAuthPage = pathname === "/login" || pathname === "/cadastro";
   const isHelpPage = pathname === "/ajuda" || pathname?.startsWith("/ajuda");
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isAuthenticated && !isAuthPage) {
+      router.replace("/login");
+    } else if (isAuthenticated && isAuthPage) {
+      router.replace("/");
+    }
+  }, [isAuthenticated, isAuthPage, isLoading, router]);
 
   const handleBack = (e: React.MouseEvent) => {
     if (typeof window !== "undefined" && window.history.length > 1) {
@@ -22,6 +37,33 @@ export default function AppLayout({
       router.back();
     }
   };
+
+  if (isLoading || (!isAuthenticated && !isAuthPage) || (isAuthenticated && isAuthPage)) {
+    return (
+      <div className="min-h-screen w-full bg-[#0B0914] text-white flex flex-col items-center justify-center gap-4 p-6">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#9D4EDD] to-[#00E5FF] p-[1.5px] shadow-[0_0_24px_rgba(157,78,221,0.35)]">
+          <div className="relative w-full h-full bg-[#131024] rounded-[14px] overflow-hidden">
+            <Image
+              src="/logo.png"
+              alt="Logo MANNS"
+              fill
+              sizes="56px"
+              className="object-cover"
+              priority
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-2 text-xs font-medium text-zinc-400">
+          <Loader2 size={16} className="animate-spin text-[#4DE8B3]" />
+          <span>Carregando sessão MANNS...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (isAuthPage) {
+    return <main className="min-h-screen w-full">{children}</main>;
+  }
 
   if (isHelpPage) {
     return (
