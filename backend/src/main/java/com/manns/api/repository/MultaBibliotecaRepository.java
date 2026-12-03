@@ -16,4 +16,6 @@ public interface MultaBibliotecaRepository extends JpaRepository<MultaBiblioteca
           AND m.status = 'PENDENTE'
         """)
     BigDecimal sumValorPendenteByUsuarioId(@Param("usuarioId") UUID usuarioId);
+
+    boolean existsByContaPagamentoId(UUID contaPagamentoId);
 }

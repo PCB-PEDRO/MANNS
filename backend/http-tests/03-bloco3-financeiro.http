@@ -1,0 +1,99 @@
+### 1. Login para capturar {{auth_token}}
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "pedro@ufal.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("auth_token", response.body.token); %}
+
+### 2. Listar contas bancárias
+GET http://localhost:8080/api/contas
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 3. Criar nova conta bancária
+POST http://localhost:8080/api/contas
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "nomeBanco": "Banco do Brasil",
+  "saldoDisponivel": 587.50,
+  "tipo": "UNIVERSITARIA",
+  "corHex": "#FFD166"
+}
+
+> {% client.global.set("conta_id", response.body.id); %}
+
+### 4. Listar categorias disponíveis
+GET http://localhost:8080/api/categorias
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 5. Lançar transação em conta (substitua categoria_id se necessário)
+POST http://localhost:8080/api/transacoes
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contaId": "{{conta_id}}",
+  "categoriaId": "c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a44",
+  "tipo": "DESPESA",
+  "valor": 25.00,
+  "descricao": "Café no campus",
+  "dataTransacao": "2026-11-10",
+  "status": "PAGO"
+}
+
+> {% client.global.set("transacao_id", response.body.id); %}
+
+### 6. Listar transações filtradas por competência
+GET http://localhost:8080/api/transacoes?mes=11&ano=2026
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 7. Excluir transação (com estorno automático)
+DELETE http://localhost:8080/api/transacoes/{{transacao_id}}
+Authorization: Bearer {{auth_token}}
+
+### 8. Registrar compra parcelada no cartão seed (Nubank Roxinho)
+POST http://localhost:8080/api/compras-parceladas
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "cartaoCreditoId": "d1eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
+  "categoriaId": "c2eebc99-9c0b-4ef8-bb6d-6bb9bd380a55",
+  "descricao": "Livro Arquitetura Limpa",
+  "valorTotal": 100.00,
+  "totalParcelas": 3,
+  "dataCompra": "2026-11-10"
+}
+
+### 9. Listar faturas abertas
+GET http://localhost:8080/api/faturas?status=ABERTA
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+> {%
+  if (response.body && response.body.length > 0) {
+    client.global.set("fatura_id", response.body[0].id);
+  }
+%}
+
+### 10. Pagar fatura selecionada
+POST http://localhost:8080/api/faturas/{{fatura_id}}/pagar
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "contaId": "b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a22"
+}

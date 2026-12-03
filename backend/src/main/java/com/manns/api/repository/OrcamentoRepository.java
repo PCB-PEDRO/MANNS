@@ -23,4 +23,6 @@ public interface OrcamentoRepository extends JpaRepository<Orcamento, UUID> {
         @Param("mes") Integer mes,
         @Param("ano") Integer ano
     );
+
+    boolean existsByCategoriaId(UUID categoriaId);
 }

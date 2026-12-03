@@ -4,13 +4,15 @@ import com.manns.api.model.Transacao;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface TransacaoRepository extends JpaRepository<Transacao, UUID> {
+public interface TransacaoRepository extends JpaRepository<Transacao, UUID>, JpaSpecificationExecutor<Transacao> {
 
     @Query("""
         SELECT COALESCE(SUM(t.valor), 0)
@@ -53,4 +55,40 @@ public interface TransacaoRepository extends JpaRepository<Transacao, UUID> {
         @Param("usuarioId") UUID usuarioId,
         Pageable pageable
     );
+
+    Optional<Transacao> findByIdAndUsuarioId(UUID id, UUID usuarioId);
+
+    boolean existsByContaId(UUID contaId);
+
+    boolean existsByCategoriaId(UUID categoriaId);
+
+    boolean existsByCartaoCreditoId(UUID cartaoCreditoId);
+
+    @Query("""
+        SELECT t
+        FROM Transacao t
+        JOIN FETCH t.categoria
+        LEFT JOIN FETCH t.conta
+        LEFT JOIN FETCH t.cartaoCredito
+        LEFT JOIN FETCH t.fatura
+        WHERE t.fatura.id = :faturaId
+        ORDER BY t.dataTransacao ASC, t.criadoEm ASC
+        """)
+    List<Transacao> findByFaturaIdWithRelations(@Param("faturaId") UUID faturaId);
+
+    @Query("""
+        SELECT t
+        FROM Transacao t
+        JOIN FETCH t.categoria
+        LEFT JOIN FETCH t.conta
+        LEFT JOIN FETCH t.cartaoCredito
+        LEFT JOIN FETCH t.fatura
+        WHERE t.compraParcelada.id = :compraParceladaId
+        ORDER BY t.numeroParcela ASC
+        """)
+    List<Transacao> findByCompraParceladaIdOrderByNumeroParcelaAsc(@Param("compraParceladaId") UUID compraParceladaId);
+
+    void deleteByContaId(UUID contaId);
+
+    void deleteByCartaoCreditoId(UUID cartaoCreditoId);
 }
