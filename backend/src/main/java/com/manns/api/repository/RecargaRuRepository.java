@@ -23,4 +23,15 @@ public interface RecargaRuRepository extends JpaRepository<RecargaRu, UUID> {
         @Param("carteirinhaId") UUID carteirinhaId,
         Pageable pageable
     );
+
+    @Query("""
+        SELECT r
+        FROM RecargaRu r
+        JOIN FETCH r.contaOrigem
+        WHERE r.carteirinha.id = :carteirinhaId
+        ORDER BY r.dataRecarga DESC
+        """)
+    List<RecargaRu> findAllByCarteirinhaIdOrderByDataRecargaDesc(
+        @Param("carteirinhaId") UUID carteirinhaId
+    );
 }

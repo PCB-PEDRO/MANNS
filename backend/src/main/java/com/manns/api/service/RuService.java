@@ -21,7 +21,6 @@ import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,13 +48,13 @@ public class RuService {
     public RuResumoResponse buscarResumo(UUID usuarioId) {
         CarteirinhaRu carteirinha = buscarEntidadeDoUsuario(usuarioId);
         List<ConsumoRuResponse> consumos = consumoRuRepository
-            .findTop20ByCarteirinhaIdOrderByDataConsumoDesc(carteirinha.getId())
+            .findByCarteirinhaIdOrderByDataConsumoDesc(carteirinha.getId())
             .stream()
             .map(c -> toConsumoResponse(c, carteirinha.getSaldoAtual()))
             .toList();
 
         List<RecargaRuResponse> recargas = recargaRuRepository
-            .findRecentesByCarteirinhaId(carteirinha.getId(), PageRequest.of(0, 20))
+            .findAllByCarteirinhaIdOrderByDataRecargaDesc(carteirinha.getId())
             .stream()
             .map(r -> toRecargaResponse(r, carteirinha.getSaldoAtual()))
             .toList();

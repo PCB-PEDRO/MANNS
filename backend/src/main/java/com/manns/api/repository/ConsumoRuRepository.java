@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ConsumoRuRepository extends JpaRepository<ConsumoRu, UUID> {
 
     List<ConsumoRu> findTop20ByCarteirinhaIdOrderByDataConsumoDesc(UUID carteirinhaId);
+
+    List<ConsumoRu> findByCarteirinhaIdOrderByDataConsumoDesc(UUID carteirinhaId);
 }

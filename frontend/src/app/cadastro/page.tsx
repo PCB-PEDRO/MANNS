@@ -128,7 +128,7 @@ export default function CadastroPage() {
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="rounded-2xl bg-[#131024] border border-white/[0.08] p-6 sm:p-7 shadow-2xl space-y-5"
+          className="glass-panel rounded-2xl overflow-hidden p-6 sm:p-7 space-y-5"
         >
           {errorMessage && (
             <div
@@ -144,7 +144,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5 sm:col-span-2">
               <label
                 htmlFor="cad-nome"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Nome completo *
               </label>
@@ -159,7 +159,7 @@ export default function CadastroPage() {
                   placeholder="Ex: Pedro Vinicius"
                   value={nome}
                   onChange={(e) => setNome(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.nome && (
@@ -170,7 +170,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5 sm:col-span-2">
               <label
                 htmlFor="cad-email"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 E-mail *
               </label>
@@ -186,7 +186,7 @@ export default function CadastroPage() {
                   placeholder="pedro@ufal.br"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.email && (
@@ -197,7 +197,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="cad-senha"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Senha *
               </label>
@@ -213,7 +213,7 @@ export default function CadastroPage() {
                   placeholder="Mínimo 6 caracteres"
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-12"
                 />
                 <button
                   type="button"
@@ -232,7 +232,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="cad-confirmar-senha"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Confirmar senha *
               </label>
@@ -248,7 +248,7 @@ export default function CadastroPage() {
                   placeholder="Repita a senha"
                   value={confirmarSenha}
                   onChange={(e) => setConfirmarSenha(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.confirmarSenha && (
@@ -261,7 +261,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="cad-universidade"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Universidade
               </label>
@@ -276,7 +276,7 @@ export default function CadastroPage() {
                   placeholder="Ex: UFAL"
                   value={universidade}
                   onChange={(e) => setUniversidade(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.universidade && (
@@ -289,7 +289,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="cad-curso"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Curso
               </label>
@@ -304,7 +304,7 @@ export default function CadastroPage() {
                   placeholder="Ex: Ciência da Computação"
                   value={curso}
                   onChange={(e) => setCurso(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.curso && (
@@ -315,7 +315,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="cad-semestre"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Semestre
               </label>
@@ -330,7 +330,7 @@ export default function CadastroPage() {
                   placeholder="Ex: 5º Semestre"
                   value={semestre}
                   onChange={(e) => setSemestre(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.semestre && (
@@ -343,7 +343,7 @@ export default function CadastroPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="cad-matricula"
-                className="text-xs font-semibold text-zinc-300 block"
+                className="glass-label mb-0"
               >
                 Matrícula / RA
               </label>
@@ -358,7 +358,7 @@ export default function CadastroPage() {
                   placeholder="Ex: 2024018492"
                   value={matriculaRa}
                   onChange={(e) => setMatriculaRa(e.target.value)}
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[#19152B] border border-white/10 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D6B2FF] transition-colors"
+                  className="glass-input min-h-[44px] pl-10 pr-4"
                 />
               </div>
               {fieldErrors.matriculaRa && (
@@ -372,7 +372,7 @@ export default function CadastroPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#4DE8B3] text-[#090812] text-sm font-bold shadow-[0_0_24px_rgba(77,232,179,0.28)] hover:brightness-110 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="glass-btn-primary w-full min-h-[48px] flex items-center justify-center gap-2 text-sm active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isSubmitting ? (
               <>

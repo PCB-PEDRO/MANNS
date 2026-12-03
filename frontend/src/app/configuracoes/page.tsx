@@ -1,133 +1,236 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useTheme, type Theme } from "@/components/theme-provider";
 import { useAuth } from "@/contexts/AuthContext";
 import { ApiError } from "@/lib/api";
 import {
+  ACCOUNT_COLOR_OPTIONS,
+  formatContaTipoLabel,
+  parseBrlNumber,
+} from "@/lib/accountPrefs";
+import {
+  cartoesApi,
+  categoriasApi,
+  contasApi,
+  extractErrorInfo,
+  formatCurrency,
+} from "@/lib/services";
+import type {
+  CartaoCreditoResponse,
+  CategoriaResponse,
+  ContaResponse,
+} from "@/types/api";
+import {
   User,
-  Settings2,
   Bell,
   Landmark,
   ShieldCheck,
   CheckCircle2,
   X,
-  Camera,
-  GraduationCap,
   Eye,
   EyeOff,
-  Smartphone,
-  Laptop,
   KeyRound,
   Download,
   AlertTriangle,
   Plus,
-  RefreshCw,
   LogOut,
-  ChevronRight,
   Sliders,
   Check,
   Sun,
   Moon,
+  CreditCard,
+  ExternalLink,
 } from "lucide-react";
+import GlassModal from "@/components/GlassModal";
 
-// Tipos e Interfaces
-interface BankConnection {
-  id: string;
-  name: string;
-  type: string;
-  lastSync: string;
-  status: "ativo" | "pendente";
-  color: string;
-  initials: string;
+type ConfigTab =
+  | "perfil"
+  | "preferencias"
+  | "notificacoes"
+  | "conexoes"
+  | "seguranca";
+
+interface LocalUserPrefs {
+  hideBalances: boolean;
+  currency: "BRL" | "USD" | "EUR";
+  budgetCycleDay: string;
+  dateFormat: "DD/MM/AAAA" | "AAAA-MM-DD";
+  notifyDueDates: boolean;
+  notifyScholarship: boolean;
+  notifyBudgetLimit: boolean;
+  notifyLibraryDue: boolean;
+  notifyArticles: boolean;
 }
 
-type ConfigTab = "perfil" | "preferencias" | "notificacoes" | "conexoes" | "seguranca";
+const DEFAULT_LOCAL_PREFS: LocalUserPrefs = {
+  hideBalances: false,
+  currency: "BRL",
+  budgetCycleDay: "Dia 01",
+  dateFormat: "DD/MM/AAAA",
+  notifyDueDates: true,
+  notifyScholarship: true,
+  notifyBudgetLimit: true,
+  notifyLibraryDue: true,
+  notifyArticles: false,
+};
+
+function readLocalPrefs(key: string): LocalUserPrefs {
+  if (typeof window === "undefined") return { ...DEFAULT_LOCAL_PREFS };
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return { ...DEFAULT_LOCAL_PREFS };
+    const parsed = JSON.parse(raw) as Partial<LocalUserPrefs>;
+    return {
+      ...DEFAULT_LOCAL_PREFS,
+      ...parsed,
+    };
+  } catch {
+    return { ...DEFAULT_LOCAL_PREFS };
+  }
+}
+
+function writeLocalPrefs(key: string, prefs: LocalUserPrefs): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function formatMemberSince(isoDate: string | null | undefined): string {
+  if (!isoDate) return "Conta estudantil ativa";
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return "Conta estudantil ativa";
+  const formatted = parsed.toLocaleDateString("pt-BR", {
+    month: "short",
+    year: "numeric",
+  });
+  return `Membro desde ${formatted.replace(".", "")}`;
+}
 
 export default function ConfiguracoesPage() {
   const { theme, setTheme } = useTheme();
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, logout } = useAuth();
+
+  const userKey = user?.id || "guest";
+  const prefsStorageKey = `manns-config-prefs:${userKey}`;
 
   // 1. Navegação de Abas
   const [activeTab, setActiveTab] = useState<ConfigTab>("perfil");
 
   // 2. Estados de Perfil (sincronizados com o usuário autenticado)
   const [userName, setUserName] = useState(() => user?.nome ?? "");
-  const [userEmail] = useState(() => user?.email ?? "");
-  const [university, setUniversity] = useState(() => user?.universidade ?? "");
+  const [university, setUniversity] = useState(
+    () => user?.universidade ?? ""
+  );
   const [course, setCourse] = useState(() => user?.curso ?? "");
   const [semester, setSemester] = useState(() => user?.semestre ?? "");
   const [studentId, setStudentId] = useState(() => user?.matriculaRa ?? "");
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingTheme, setIsSavingTheme] = useState(false);
 
-  const initials = (userName || user?.nome || "Estudante")
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || "")
-    .join("") || "MN";
+  const userEmail = user?.email ?? "";
 
-  // 3. Estados de Preferências
-  const [hideBalances, setHideBalances] = useState(false);
-  const [currency, setCurrency] = useState("BRL");
-  const [budgetCycleDay, setBudgetCycleDay] = useState("Dia 01");
-  const [dateFormat, setDateFormat] = useState("DD/MM/AAAA");
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setUserName(user.nome ?? "");
+      setUniversity(user.universidade ?? "");
+      setCourse(user.curso ?? "");
+      setSemester(user.semestre ?? "");
+      setStudentId(user.matriculaRa ?? "");
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
-  // 4. Estados de Notificações (Switches)
-  const [notifyDueDates, setNotifyDueDates] = useState(true);
-  const [notifyScholarship, setNotifyScholarship] = useState(true);
-  const [notifyBudgetLimit, setNotifyBudgetLimit] = useState(true);
-  const [notifyArticles, setNotifyArticles] = useState(false);
-  const [notifyEmailDigest, setNotifyEmailDigest] = useState(true);
-  const [notifySecuritySms, setNotifySecuritySms] = useState(true);
+  const initials =
+    (userName || user?.nome || "Estudante")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("") || "MN";
 
-  // 5. Conexões Bancárias Open Finance
-  const [bankConnections, setBankConnections] = useState<BankConnection[]>([
-    {
-      id: "b-1",
-      name: "Nubank",
-      type: "Conta corrente & Cartão",
-      lastSync: "Há 12 minutos",
-      status: "ativo",
-      color: "#9D4EDD",
-      initials: "Nu",
-    },
-    {
-      id: "b-2",
-      name: "Banco Inter",
-      type: "Reserva estudantil & Investimentos",
-      lastSync: "Há 45 minutos",
-      status: "ativo",
-      color: "#00E5FF",
-      initials: "In",
-    },
-    {
-      id: "b-3",
-      name: "C6 Bank",
-      type: "Cartão de Crédito Universitário",
-      lastSync: "Hoje às 08:30",
-      status: "ativo",
-      color: "#B583FF",
-      initials: "C6",
-    },
-    {
-      id: "b-4",
-      name: "Portal Acadêmico SIGA",
-      type: "RU, Biblioteca & Bolsa de Permanência",
-      lastSync: "Hoje às 12:00",
-      status: "ativo",
-      color: "#FFD166",
-      initials: "UF",
-    },
-  ]);
+  // 3. Preferências e Notificações persistidas em localStorage por user.id
+  const [localPrefs, setLocalPrefs] = useState<LocalUserPrefs>(() => ({
+    ...DEFAULT_LOCAL_PREFS,
+  }));
 
-  // 6. Modais e Toasts
-  const [showConnectBankModal, setShowConnectBankModal] = useState(false);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setLocalPrefs(readLocalPrefs(prefsStorageKey));
+    });
+    return () => {
+      active = false;
+    };
+  }, [prefsStorageKey]);
+
+  const updateLocalPref = <K extends keyof LocalUserPrefs>(
+    field: K,
+    value: LocalUserPrefs[K],
+    toastText?: string
+  ) => {
+    setLocalPrefs((prev) => {
+      const next = { ...prev, [field]: value };
+      writeLocalPrefs(prefsStorageKey, next);
+      return next;
+    });
+    if (toastText) {
+      showToast(toastText);
+    }
+  };
+
+  // 4. Dados Reais de Contas, Cartões e Categorias
+  const [contas, setContas] = useState<ContaResponse[]>([]);
+  const [cartoes, setCartoes] = useState<CartaoCreditoResponse[]>([]);
+  const [categorias, setCategorias] = useState<CategoriaResponse[]>([]);
+  const [loadingFinance, setLoadingFinance] = useState(true);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      contasApi.listar(),
+      cartoesApi.listar(),
+      categoriasApi.listar(),
+    ])
+      .then(([contasRes, cartoesRes, categoriasRes]) => {
+        if (!active) return;
+        setContas(contasRes);
+        setCartoes(cartoesRes);
+        setCategorias(categoriasRes);
+      })
+      .catch(() => {
+        if (!active) return;
+      })
+      .finally(() => {
+        if (active) setLoadingFinance(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshTick]);
+
+  // 5. Modal de Nova Conta Bancária Real
+  const [showNewAccountModal, setShowNewAccountModal] = useState(false);
+  const [newAccountName, setNewAccountName] = useState("");
+  const [newAccountType, setNewAccountType] = useState<
+    "CORRENTE" | "POUPANCA" | "UNIVERSITARIA"
+  >("CORRENTE");
+  const [newAccountBalance, setNewAccountBalance] = useState("");
+  const [newAccountColor, setNewAccountColor] = useState<string>(
+    ACCOUNT_COLOR_OPTIONS[0]
+  );
+  const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -203,63 +306,102 @@ export default function ConfiguracoesPage() {
     }
   };
 
-  // Alterar Senha
-  const handleChangePassword = (e: React.FormEvent) => {
+  // Criar Nova Conta Bancária Real (POST /api/contas)
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      showToast("Preencha todos os campos da senha.");
+    const trimmed = newAccountName.trim();
+    if (!trimmed || trimmed.length > 50) {
+      showToast("Informe um nome válido para a conta (máx. 50 caracteres).");
       return;
     }
-    if (newPassword !== confirmPassword) {
-      showToast("A nova senha e a confirmação não coincidem.");
+
+    const parsedBalance = newAccountBalance.trim()
+      ? parseBrlNumber(newAccountBalance)
+      : 0;
+    if (!Number.isFinite(parsedBalance)) {
+      showToast("Informe um saldo inicial numérico válido.");
       return;
     }
-    setShowPasswordModal(false);
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    showToast("Senha alterada com sucesso!");
+
+    setIsCreatingAccount(true);
+    try {
+      const created = await contasApi.criar({
+        nomeBanco: trimmed,
+        tipo: newAccountType,
+        saldoDisponivel: parsedBalance,
+        corHex: newAccountColor,
+      });
+      setNewAccountName("");
+      setNewAccountType("CORRENTE");
+      setNewAccountBalance("");
+      setNewAccountColor(ACCOUNT_COLOR_OPTIONS[0]);
+      setShowNewAccountModal(false);
+      setRefreshTick((prev) => prev + 1);
+      showToast(`Conta "${created.nomeBanco}" adicionada com sucesso!`);
+    } catch (err) {
+      showToast(extractErrorInfo(err).message);
+    } finally {
+      setIsCreatingAccount(false);
+    }
   };
 
-  // Conectar Novo Banco Simulado
-  const handleAddBank = (bankName: string, initials: string, color: string) => {
-    const newBank: BankConnection = {
-      id: `b-${Date.now()}`,
-      name: bankName,
-      type: "Conta corrente & Open Finance",
-      lastSync: "Agora mesmo",
-      status: "ativo",
-      color,
-      initials,
-    };
-    setBankConnections((prev) => [...prev, newBank]);
-    setShowConnectBankModal(false);
-    showToast(`Instituição "${bankName}" conectada com sucesso via Open Finance!`);
-  };
-
-  // Exportar Dados LGPD em JSON
+  // Exportar Dados Reais (LGPD) em JSON
   const handleExportData = () => {
     const userData = {
-      user: {
-        name: userName,
+      usuario: {
+        id: user?.id ?? null,
+        nome: userName || user?.nome || "",
         email: userEmail,
-        university,
-        course,
-        studentId,
+        universidade: university || null,
+        curso: course || null,
+        semestre: semester || null,
+        matriculaRa: studentId || null,
+        tema: theme === "light" ? "LIGHT" : "DARK",
+        criadoEm: user?.criadoEm ?? null,
       },
+      contas: contas.map((c) => ({
+        id: c.id,
+        nomeBanco: c.nomeBanco,
+        tipo: c.tipo,
+        saldoDisponivel: c.saldoDisponivel,
+      })),
+      cartoes: cartoes.map((card) => ({
+        id: card.id,
+        nomeCartao: card.nomeCartao,
+        bandeira: card.bandeira,
+        limiteTotal: card.limiteTotal,
+        limiteUtilizado: card.limiteUtilizado,
+        diaFechamento: card.diaFechamento,
+        diaVencimento: card.diaVencimento,
+      })),
+      categorias: categorias.map((cat) => ({
+        id: cat.id,
+        nome: cat.nome,
+        tipo: cat.tipo,
+        padraoSistema: cat.padraoSistema,
+      })),
       exportedAt: new Date().toISOString(),
       platform: "MANNS Gestão Financeira Universitária",
     };
+
+    const slug = (userName || user?.nome || "estudante")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
     const blob = new Blob([JSON.stringify(userData, null, 2)], {
       type: "application/json",
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `dados-manns-${studentId}.json`;
+    link.download = `dados-manns-${slug || "conta"}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     showToast("Download dos seus dados (LGPD) concluído!");
   };
 
@@ -271,6 +413,7 @@ export default function ConfiguracoesPage() {
           <CheckCircle2 size={18} className="text-[#4DE8B3]" />
           <span className="text-xs font-medium">{toastMessage}</span>
           <button
+            type="button"
             onClick={() => setToastMessage(null)}
             className="text-zinc-400 hover:text-white ml-2 cursor-pointer"
           >
@@ -289,15 +432,17 @@ export default function ConfiguracoesPage() {
             Configurações
           </h1>
           <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-            Gerencie seu perfil, preferências da aplicação, notificações e segurança.
+            Gerencie seu perfil, aparência, preferências locais, contas e segurança da sessão.
           </p>
         </div>
 
         {/* Indicador de Sincronização */}
-        <div className="flex items-center gap-2 bg-[#131024] border border-white/5 px-3.5 py-2 rounded-xl">
+        <div className="flex items-center gap-2 bg-[#131024] border border-white/5 px-3.5 py-2 rounded-xl self-start md:self-auto">
           <CheckCircle2 size={15} className="text-[#4DE8B3]" />
           <span className="text-xs font-medium text-zinc-300">
-            Todas as alterações salvas
+            {isSavingProfile || isSavingTheme
+              ? "Sincronizando..."
+              : "Conectado à conta real"}
           </span>
         </div>
       </header>
@@ -309,7 +454,7 @@ export default function ConfiguracoesPage() {
             { id: "perfil", label: "Meu Perfil", icon: User },
             { id: "preferencias", label: "Preferências", icon: Sliders },
             { id: "notificacoes", label: "Notificações", icon: Bell },
-            { id: "conexoes", label: "Bancos & Conexões", icon: Landmark },
+            { id: "conexoes", label: "Contas & Cartões", icon: Landmark },
             { id: "seguranca", label: "Segurança", icon: ShieldCheck },
           ] as const
         ).map((tab) => {
@@ -342,39 +487,33 @@ export default function ConfiguracoesPage() {
           {/* Card Resumo do Perfil */}
           <div className="rounded-2xl border border-white/5 bg-[#131024] p-6 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
             <div className="flex items-center gap-4">
-              <div className="relative group">
-                <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#9D4EDD] to-[#4DE8B3] flex items-center justify-center text-lg font-bold text-black shadow-lg">
-                  {initials}
-                </div>
-                <button
-                  type="button"
-                  title="Alterar avatar"
-                  className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[#19152B] border border-white/10 text-white flex items-center justify-center hover:bg-[#D6B2FF] hover:text-[#0B0914] transition-colors cursor-pointer"
-                >
-                  <Camera size={12} />
-                </button>
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#9D4EDD] to-[#4DE8B3] flex items-center justify-center text-lg font-bold text-black shadow-lg shrink-0">
+                {initials}
               </div>
 
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-white">{userName}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-bold text-white">
+                    {userName || user?.nome || "Estudante"}
+                  </h3>
                   <span className="bg-[#00E5FF]/15 border border-[#00E5FF]/30 text-[#00E5FF] text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                    Estudante Verificado
+                    Conta Estudantil
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 mt-0.5">{userEmail}</p>
                 <span className="text-[11px] text-zinc-500 block mt-1">
-                  Plano Universitário Gratuito • Membro desde fev/2024
+                  {formatMemberSince(user?.criadoEm)}
                 </span>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => showToast("Foto de perfil atualizada.")}
-              className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-zinc-200 hover:text-white transition-colors cursor-pointer border border-white/5 self-stretch sm:self-auto text-center"
+              onClick={logout}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-xs font-semibold text-red-300 hover:text-red-200 transition-colors cursor-pointer border border-red-500/25 inline-flex items-center justify-center gap-2 self-stretch sm:self-auto"
             >
-              Alterar foto
+              <LogOut size={14} />
+              <span>Sair da conta</span>
             </button>
           </div>
 
@@ -388,7 +527,7 @@ export default function ConfiguracoesPage() {
                 Dados Pessoais & Acadêmicos
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Mantenha suas informações institucionais sincronizadas com o campus
+                Mantenha suas informações institucionais sincronizadas com o servidor
               </p>
             </div>
 
@@ -399,15 +538,18 @@ export default function ConfiguracoesPage() {
                 </label>
                 <input
                   type="text"
+                  required
+                  maxLength={100}
                   value={userName}
                   onChange={(e) => setUserName(e.target.value)}
+                  placeholder="Seu nome completo"
                   className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="text-[11px] text-zinc-400 font-medium block">
-                  E-mail Institucional
+                  E-mail Cadastrado
                 </label>
                 <input
                   type="email"
@@ -423,8 +565,10 @@ export default function ConfiguracoesPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   value={university}
                   onChange={(e) => setUniversity(e.target.value)}
+                  placeholder="Ex: USP, UFMG, UNICAMP..."
                   className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
                 />
               </div>
@@ -435,8 +579,10 @@ export default function ConfiguracoesPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   value={course}
                   onChange={(e) => setCourse(e.target.value)}
+                  placeholder="Ex: Ciência da Computação"
                   className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
                 />
               </div>
@@ -447,8 +593,10 @@ export default function ConfiguracoesPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={30}
                   value={semester}
                   onChange={(e) => setSemester(e.target.value)}
+                  placeholder="Ex: 5º semestre"
                   className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
                 />
               </div>
@@ -459,8 +607,10 @@ export default function ConfiguracoesPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={30}
                   value={studentId}
                   onChange={(e) => setStudentId(e.target.value)}
+                  placeholder="Informe sua matrícula acadêmica"
                   className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
                 />
               </div>
@@ -470,7 +620,7 @@ export default function ConfiguracoesPage() {
               <button
                 type="submit"
                 disabled={isSavingProfile}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D6B2FF] hover:bg-[#c79efc] text-[#0B0914] font-bold text-xs transition-colors cursor-pointer shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D6B2FF] hover:bg-[#c79efc] text-[#0B0914] font-bold text-xs transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isSavingProfile ? "Salvando..." : "Salvar Alterações"}
               </button>
@@ -506,7 +656,7 @@ export default function ConfiguracoesPage() {
                 onClick={() => void handleChangeTheme("dark")}
                 className={`relative p-5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 min-h-[44px] disabled:opacity-70 ${
                   theme === "dark"
-                    ? "bg-[#1C1832] border-[#D6B2FF] shadow-[0_0_15px_rgba(214,178,255,0.15)] ring-1 ring-[#D6B2FF]/40"
+                    ? "bg-[#1C1832] border-[#D6B2FF] ring-1 ring-[#D6B2FF]/40"
                     : "bg-[#19152B] border-white/5 hover:border-white/20"
                 }`}
               >
@@ -529,11 +679,10 @@ export default function ConfiguracoesPage() {
                 <div>
                   <h4 className="text-sm font-bold text-white">Tema Escuro</h4>
                   <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-                    Fundo escuro profundo com realces neon e contraste suave. Ideal para noites de estudo e economia de bateria.
+                    Fundo escuro profundo com alto contraste e conforto visual para estudos noturnos.
                   </p>
                 </div>
 
-                {/* Pré-visualização miniatura Dark */}
                 <div className="w-full h-11 rounded-lg bg-[#0B0914] border border-white/10 p-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-[#4DE8B3]" />
@@ -553,7 +702,7 @@ export default function ConfiguracoesPage() {
                 onClick={() => void handleChangeTheme("light")}
                 className={`relative p-5 rounded-xl border text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 min-h-[44px] disabled:opacity-70 ${
                   theme === "light"
-                    ? "bg-[#1C1832] border-[#D6B2FF] shadow-[0_0_15px_rgba(214,178,255,0.15)] ring-1 ring-[#D6B2FF]/40"
+                    ? "bg-[#1C1832] border-[#D6B2FF] ring-1 ring-[#D6B2FF]/40"
                     : "bg-[#19152B] border-white/5 hover:border-white/20"
                 }`}
               >
@@ -576,11 +725,10 @@ export default function ConfiguracoesPage() {
                 <div>
                   <h4 className="text-sm font-bold text-white">Tema Claro</h4>
                   <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-                    Visual limpo, arejado e de alto contraste. Recomendado para leitura prolongada durante o dia e ambientes claros.
+                    Visual limpo, arejado e de alto contraste. Recomendado para leitura diurna.
                   </p>
                 </div>
 
-                {/* Pré-visualização miniatura Light */}
                 <div className="w-full h-11 rounded-lg bg-[#F8FAFC] border border-slate-300/60 p-2.5 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-2.5 h-2.5 rounded-full bg-[#059669]" />
@@ -601,7 +749,7 @@ export default function ConfiguracoesPage() {
                 Preferências de Visualização
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Personalize a experiência de uso diário do aplicativo
+                Salvas localmente no navegador para a sua conta
               </p>
             </div>
 
@@ -609,55 +757,61 @@ export default function ConfiguracoesPage() {
             <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#D6B2FF]/10 text-[#D6B2FF] flex items-center justify-center">
-                  {hideBalances ? <EyeOff size={18} /> : <Eye size={18} />}
+                  {localPrefs.hideBalances ? <EyeOff size={18} /> : <Eye size={18} />}
                 </div>
                 <div>
                   <h4 className="text-xs font-semibold text-white">
                     Modo Privacidade por Padrão
                   </h4>
                   <p className="text-[11px] text-zinc-400">
-                    Oculta os saldos numéricos na tela inicial ao abrir o app
+                    Preferência salva para ocultar saldos em ambientes públicos
                   </p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => {
-                  setHideBalances(!hideBalances);
-                  showToast(
-                    !hideBalances
+                role="switch"
+                aria-checked={localPrefs.hideBalances}
+                onClick={() =>
+                  updateLocalPref(
+                    "hideBalances",
+                    !localPrefs.hideBalances,
+                    !localPrefs.hideBalances
                       ? "Modo privacidade ativado."
                       : "Modo privacidade desativado."
-                  );
-                }}
+                  )
+                }
                 className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                  hideBalances ? "bg-[#4DE8B3]" : "bg-white/10"
+                  localPrefs.hideBalances ? "bg-[#4DE8B3]" : "bg-white/10"
                 }`}
               >
                 <span
                   className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
-                    hideBalances ? "left-7" : "left-1"
+                    localPrefs.hideBalances ? "left-7" : "left-1"
                   }`}
                 />
               </button>
             </div>
 
             {/* Moeda Padrão */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-[#19152B] border border-white/5">
               <div>
                 <h4 className="text-xs font-semibold text-white">Moeda Principal</h4>
                 <p className="text-[11px] text-zinc-400">
-                  Moeda utilizada para consolidar seus relatórios e contas
+                  Moeda de referência para exibição pessoal
                 </p>
               </div>
 
               <select
-                value={currency}
-                onChange={(e) => {
-                  setCurrency(e.target.value);
-                  showToast(`Moeda definida para ${e.target.value}.`);
-                }}
+                value={localPrefs.currency}
+                onChange={(e) =>
+                  updateLocalPref(
+                    "currency",
+                    e.target.value as LocalUserPrefs["currency"],
+                    `Moeda de preferência definida para ${e.target.value}.`
+                  )
+                }
                 className="bg-[#131024] border border-white/10 text-xs text-white rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
               >
                 <option value="BRL">BRL (R$) — Real Brasileiro</option>
@@ -667,41 +821,50 @@ export default function ConfiguracoesPage() {
             </div>
 
             {/* Ciclo do Mês Orçamentário */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-[#19152B] border border-white/5">
               <div>
                 <h4 className="text-xs font-semibold text-white">
                   Dia de Início do Orçamento Mensal
                 </h4>
                 <p className="text-[11px] text-zinc-400">
-                  Data em que seus limites e gastos por categoria são zerados
+                  Referência de início do seu ciclo financeiro pessoal
                 </p>
               </div>
 
               <select
-                value={budgetCycleDay}
-                onChange={(e) => {
-                  setBudgetCycleDay(e.target.value);
-                  showToast(`Ciclo orçamentário definido para o ${e.target.value}.`);
-                }}
+                value={localPrefs.budgetCycleDay}
+                onChange={(e) =>
+                  updateLocalPref(
+                    "budgetCycleDay",
+                    e.target.value,
+                    `Ciclo orçamentário definido para ${e.target.value}.`
+                  )
+                }
                 className="bg-[#131024] border border-white/10 text-xs text-white rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
               >
                 <option value="Dia 01">Dia 01 (Padrão)</option>
                 <option value="Dia 05">Dia 05 (5º dia útil)</option>
                 <option value="Dia 10">Dia 10</option>
-                <option value="Dia 24">Dia 24 (Pagamento da Bolsa)</option>
+                <option value="Dia 15">Dia 15</option>
               </select>
             </div>
 
             {/* Formato de Data */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-[#19152B] border border-white/5">
               <div>
                 <h4 className="text-xs font-semibold text-white">Formato de Data</h4>
-                <p className="text-[11px] text-zinc-400">Exibição de datas no sistema</p>
+                <p className="text-[11px] text-zinc-400">Formato preferido no sistema</p>
               </div>
 
               <select
-                value={dateFormat}
-                onChange={(e) => setDateFormat(e.target.value)}
+                value={localPrefs.dateFormat}
+                onChange={(e) =>
+                  updateLocalPref(
+                    "dateFormat",
+                    e.target.value as LocalUserPrefs["dateFormat"],
+                    `Formato de data atualizado para ${e.target.value}.`
+                  )
+                }
                 className="bg-[#131024] border border-white/10 text-xs text-white rounded-xl px-3 py-2 focus:outline-none cursor-pointer"
               >
                 <option value="DD/MM/AAAA">DD/MM/AAAA (Brasileiro)</option>
@@ -718,489 +881,448 @@ export default function ConfiguracoesPage() {
           <div className="rounded-2xl border border-white/5 bg-[#131024] p-6 shadow-lg space-y-4">
             <div>
               <h3 className="text-base font-bold text-white tracking-tight">
-                Notificações & Alertas
+                Preferências de Alertas no Aplicativo
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Escolha quais alertas você deseja receber no aplicativo e por e-mail
+                Suas preferências ficam salvas neste navegador para a sua conta
               </p>
             </div>
 
             <div className="space-y-3 pt-2">
-              {/* Alerta de Vencimento */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div>
-                  <h4 className="text-xs font-semibold text-white">
-                    Avisos de Vencimento de Contas
-                  </h4>
-                  <p className="text-[11px] text-zinc-400">
-                    Notificar 3 dias antes sobre faturas, aluguel e devolução de livros
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNotifyDueDates(!notifyDueDates)}
-                  className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                    notifyDueDates ? "bg-[#4DE8B3]" : "bg-white/10"
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
-                      notifyDueDates ? "left-7" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Alerta da Bolsa de Permanência */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div>
-                  <h4 className="text-xs font-semibold text-white">
-                    Bolsa de Permanência & Auxílios
-                  </h4>
-                  <p className="text-[11px] text-zinc-400">
-                    Avisar quando o depósito for confirmado pelo campus
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNotifyScholarship(!notifyScholarship)}
-                  className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                    notifyScholarship ? "bg-[#4DE8B3]" : "bg-white/10"
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
-                      notifyScholarship ? "left-7" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Limite de Gastos (80%) */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div>
-                  <h4 className="text-xs font-semibold text-white">
-                    Alerta de Limite do Orçamento
-                  </h4>
-                  <p className="text-[11px] text-zinc-400">
-                    Avisar quando uma categoria atingir 80% da meta estipulada
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNotifyBudgetLimit(!notifyBudgetLimit)}
-                  className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                    notifyBudgetLimit ? "bg-[#4DE8B3]" : "bg-white/10"
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
-                      notifyBudgetLimit ? "left-7" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Resumo Semanal por E-mail */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div>
-                  <h4 className="text-xs font-semibold text-white">
-                    Relatório Financeiro Semanal
-                  </h4>
-                  <p className="text-[11px] text-zinc-400">
-                    Receber aos domingos um resumo consolidado das entradas e saídas
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNotifyEmailDigest(!notifyEmailDigest)}
-                  className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                    notifyEmailDigest ? "bg-[#4DE8B3]" : "bg-white/10"
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
-                      notifyEmailDigest ? "left-7" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Artigos e Estudos */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div>
-                  <h4 className="text-xs font-semibold text-white">
-                    Novos Estudos & Educação Financeira
-                  </h4>
-                  <p className="text-[11px] text-zinc-400">
-                    Recomendações de artigos científicos e pesquisas sobre comportamento financeiro
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNotifyArticles(!notifyArticles)}
-                  className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer ${
-                    notifyArticles ? "bg-[#4DE8B3]" : "bg-white/10"
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
-                      notifyArticles ? "left-7" : "left-1"
-                    }`}
-                  />
-                </button>
-              </div>
+              {(
+                [
+                  {
+                    field: "notifyDueDates" as const,
+                    title: "Avisos de Vencimento de Faturas & Contas",
+                    desc: "Exibir lembretes próximos ao fechamento e vencimento dos seus cartões",
+                  },
+                  {
+                    field: "notifyScholarship" as const,
+                    title: "Bolsas de Permanência & Auxílios",
+                    desc: "Destacar contagem regressiva e repasses programados no Hub Acadêmico",
+                  },
+                  {
+                    field: "notifyBudgetLimit" as const,
+                    title: "Alerta de Limite do Orçamento",
+                    desc: "Destacar categorias próximas ou acima do teto mensal definido",
+                  },
+                  {
+                    field: "notifyLibraryDue" as const,
+                    title: "Devolução de Livros na Biblioteca",
+                    desc: "Exibir alertas de prazo para evitar multas acadêmicas",
+                  },
+                  {
+                    field: "notifyArticles" as const,
+                    title: "Novos Conteúdos de Educação Financeira",
+                    desc: "Mostrar destaques de guias práticos na aba Educação Financeira",
+                  },
+                ] as const
+              ).map((item) => {
+                const checked = localPrefs[item.field];
+                return (
+                  <div
+                    key={item.field}
+                    className="flex items-center justify-between gap-3 p-4 rounded-xl bg-[#19152B] border border-white/5"
+                  >
+                    <div>
+                      <h4 className="text-xs font-semibold text-white">
+                        {item.title}
+                      </h4>
+                      <p className="text-[11px] text-zinc-400">{item.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={checked}
+                      onClick={() =>
+                        updateLocalPref(
+                          item.field,
+                          !checked,
+                          `${item.title}: ${!checked ? "ativado" : "desativado"}.`
+                        )
+                      }
+                      className={`w-12 h-6 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                        checked ? "bg-[#4DE8B3]" : "bg-white/10"
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full bg-[#0B0914] absolute top-1 transition-transform ${
+                          checked ? "left-7" : "left-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
 
-      {/* ABA 4: BANCOS & CONEXÕES (OPEN FINANCE) */}
+      {/* ABA 4: CONTAS & CARTÕES REAIS */}
       {activeTab === "conexoes" && (
         <div className="space-y-5 animate-fadeIn">
           <div className="rounded-2xl border border-white/5 bg-[#131024] p-6 shadow-lg space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-white tracking-tight">
-                  Instituições Conectadas (Open Finance)
+                  Contas Bancárias & Cartões Cadastrados
                 </h3>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  Conexões criptografadas com autorização do Banco Central do Brasil
+                  Resumo em tempo real das contas e cartões vinculados ao seu perfil
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setShowConnectBankModal(true)}
-                className="px-4 py-2.5 rounded-xl bg-[#4DE8B3] hover:bg-[#3cdca4] text-[#0B0914] font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-md self-start sm:self-auto"
-              >
-                <Plus size={15} />
-                <span>Conectar Nova Conta</span>
-              </button>
-            </div>
-
-            {/* Grid de Instituições Conectadas */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-              {bankConnections.map((conn) => (
-                <div
-                  key={conn.id}
-                  className="p-4 rounded-xl bg-[#19152B] border border-white/5 flex items-center justify-between"
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <Link
+                  href="/"
+                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs text-white"
-                      style={{ backgroundColor: `${conn.color}25`, border: `1px solid ${conn.color}40`, color: conn.color }}
-                    >
-                      {conn.initials}
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-white">{conn.name}</h4>
-                      <span className="text-[11px] text-zinc-400 block">{conn.type}</span>
-                      <span className="text-[10px] text-zinc-500 block">
-                        Sincronizado: {conn.lastSync}
-                      </span>
-                    </div>
-                  </div>
-
-                  <span className="bg-[#10E59B]/15 text-[#10E59B] text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                    Ativo
-                  </span>
-                </div>
-              ))}
+                  <span>Gerenciar na Visão Geral</span>
+                  <ExternalLink size={13} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowNewAccountModal(true)}
+                  className="px-4 py-2 rounded-xl bg-[#4DE8B3] hover:bg-[#3cdca4] text-[#0B0914] font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus size={15} />
+                  <span>Nova Conta</span>
+                </button>
+              </div>
             </div>
+
+            {loadingFinance ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                {[1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-20 rounded-xl bg-white/[0.03] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-6 pt-2">
+                {/* Contas Bancárias Reais */}
+                <div className="space-y-3">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block">
+                    Contas Bancárias ({contas.length})
+                  </span>
+                  {contas.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#19152B] border border-white/5 text-xs text-zinc-400">
+                      Nenhuma conta bancária cadastrada ainda. Clique em &ldquo;Nova Conta&rdquo; para adicionar.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {contas.map((conta) => {
+                        const cor = conta.corHex || "#4DE8B3";
+                        return (
+                          <div
+                            key={conta.id}
+                            className="p-4 rounded-xl bg-[#19152B] border border-white/5 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs shrink-0"
+                                style={{
+                                  backgroundColor: `${cor}20`,
+                                  border: `1px solid ${cor}40`,
+                                  color: cor,
+                                }}
+                              >
+                                {conta.nomeBanco.slice(0, 2).toUpperCase()}
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="text-xs font-bold text-white truncate">
+                                  {conta.nomeBanco}
+                                </h4>
+                                <span className="text-[11px] text-zinc-400 block">
+                                  {formatContaTipoLabel(conta.tipo)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <span
+                              className={`text-xs font-bold tabular-nums shrink-0 ${
+                                conta.saldoDisponivel < 0
+                                  ? "text-red-400"
+                                  : "text-[#4DE8B3]"
+                              }`}
+                            >
+                              {formatCurrency(conta.saldoDisponivel)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Cartões de Crédito Reais */}
+                <div className="space-y-3 pt-2 border-t border-white/5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block">
+                    Cartões de Crédito ({cartoes.length})
+                  </span>
+                  {cartoes.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#19152B] border border-white/5 text-xs text-zinc-400">
+                      Nenhum cartão de crédito cadastrado. Você pode adicionar cartões na Visão Geral.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {cartoes.map((card) => {
+                        const cor = card.corHex || "#D6B2FF";
+                        return (
+                          <div
+                            key={card.id}
+                            className="p-4 rounded-xl bg-[#19152B] border border-white/5 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                                style={{
+                                  backgroundColor: `${cor}20`,
+                                  border: `1px solid ${cor}40`,
+                                  color: cor,
+                                }}
+                              >
+                                <CreditCard size={18} />
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="text-xs font-bold text-white truncate">
+                                  {card.nomeCartao}
+                                </h4>
+                                <span className="text-[11px] text-zinc-400 block">
+                                  {card.bandeira} • Fecha dia {card.diaFechamento} • Vence dia {card.diaVencimento}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 tabular-nums">
+                              <span className="text-[10px] text-zinc-400 block">
+                                Limite total
+                              </span>
+                              <span className="text-xs font-bold text-white">
+                                {formatCurrency(card.limiteTotal)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* ABA 5: SEGURANÇA & SESSÕES */}
+      {/* ABA 5: SEGURANÇA, SESSÃO & DADOS */}
       {activeTab === "seguranca" && (
         <div className="space-y-5 animate-fadeIn">
-          {/* Card 1: 2FA e Senha */}
-          <div className="rounded-2xl border border-white/5 bg-[#131024] p-6 shadow-lg space-y-5">
+          {/* Card 1: Sessão Atual e Autenticação */}
+          <div className="rounded-2xl border border-white/5 bg-[#131024] p-6 shadow-lg space-y-4">
             <div>
               <h3 className="text-base font-bold text-white tracking-tight">
-                Segurança da Conta
+                Sessão & Credenciais
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Proteja seus dados financeiros com camadas extras de autenticação
+                Gerencie sua sessão autenticada por token JWT
               </p>
             </div>
 
-            <div className="space-y-3">
-              {/* 2FA */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#10E59B]/10 text-[#4DE8B3] flex items-center justify-center">
-                    <ShieldCheck size={20} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-semibold text-white">
-                        Autenticação em Duas Etapas (2FA)
-                      </h4>
-                      <span className="bg-[#10E59B]/15 text-[#10E59B] text-[10px] font-bold px-2 py-0.5 rounded-full">
-                        Ativado
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400">
-                      Protegido via aplicativo autenticador (Google Authenticator)
-                    </p>
-                  </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-[#19152B] border border-white/5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#10E59B]/10 text-[#4DE8B3] flex items-center justify-center shrink-0">
+                  <ShieldCheck size={20} />
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => showToast("Configurações do 2FA abertas.")}
-                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-semibold text-zinc-300 hover:text-white transition-colors cursor-pointer"
-                >
-                  Gerenciar
-                </button>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-semibold text-white">
+                      Sessão Ativa ({userEmail || "Estudante"})
+                    </h4>
+                    <span className="bg-[#10E59B]/15 text-[#10E59B] text-[10px] font-bold px-2 py-0.5 rounded-full">
+                      JWT Ativo
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400">
+                    Ao sair, o token de acesso é removido deste dispositivo
+                  </p>
+                </div>
               </div>
 
-              {/* Senha */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-[#19152B] border border-white/5">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#D6B2FF]/10 text-[#D6B2FF] flex items-center justify-center">
-                    <KeyRound size={20} />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-semibold text-white">Senha de Acesso</h4>
-                    <p className="text-[11px] text-zinc-400">
-                      Última alteração realizada há 42 dias
-                    </p>
-                  </div>
-                </div>
+              <button
+                type="button"
+                onClick={logout}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-xs font-semibold text-red-300 transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <LogOut size={14} />
+                <span>Sair da Conta</span>
+              </button>
+            </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowPasswordModal(true)}
-                  className="px-3.5 py-2 rounded-xl bg-[#D6B2FF] hover:bg-[#c79efc] text-[#0B0914] font-bold text-xs transition-colors cursor-pointer"
-                >
-                  Alterar Senha
-                </button>
+            <div className="flex items-start gap-3 p-4 rounded-xl bg-[#19152B] border border-white/5">
+              <div className="w-10 h-10 rounded-xl bg-[#D6B2FF]/10 text-[#D6B2FF] flex items-center justify-center shrink-0">
+                <KeyRound size={20} />
+              </div>
+              <div>
+                <h4 className="text-xs font-semibold text-white">
+                  Alteração de Senha
+                </h4>
+                <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed">
+                  Sua senha é protegida com hash BCrypt no servidor. A troca direta de senha pela interface ainda não está disponível nesta versão da API.
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Card 2: Dispositivos Conectados */}
+          {/* Card 2: Privacidade & Exportação de Dados (LGPD) */}
           <div className="rounded-2xl border border-white/5 bg-[#131024] p-6 shadow-lg space-y-4">
-            <h3 className="text-base font-bold text-white tracking-tight">
-              Sessões Ativas
-            </h3>
-
-            <div className="space-y-2.5">
-              <div className="p-3.5 rounded-xl bg-[#19152B] border border-white/5 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-white/5 text-zinc-300 flex items-center justify-center">
-                    <Laptop size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">
-                        Chrome no Windows 11
-                      </span>
-                      <span className="text-[10px] bg-[#10E59B]/15 text-[#10E59B] px-1.5 py-0.2 rounded font-bold">
-                        Esta sessão
-                      </span>
-                    </div>
-                    <span className="text-[11px] text-zinc-500">
-                      São Paulo, Brasil • IP 179.182.xx.xx
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#19152B] border border-white/5 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-white/5 text-zinc-300 flex items-center justify-center">
-                    <Smartphone size={18} />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-white block">
-                      MANNS App no iPhone 14
-                    </span>
-                    <span className="text-[11px] text-zinc-500">
-                      Último acesso: hoje às 14:10 • São Paulo, Brasil
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => showToast("Sessão remota encerrada.")}
-                  className="text-xs text-zinc-400 hover:text-red-400 cursor-pointer"
-                >
-                  Encerrar
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3: Zona de Perigo / LGPD */}
-          <div className="rounded-2xl border border-red-500/20 bg-[#131024] p-6 shadow-lg space-y-4">
             <h3 className="text-base font-bold text-white tracking-tight flex items-center gap-2">
-              <AlertTriangle size={18} className="text-red-400" />
-              <span>Privacidade & Dados (LGPD)</span>
+              <AlertTriangle size={18} className="text-[#FFD166]" />
+              <span>Privacidade & Exportação de Dados (LGPD)</span>
             </h3>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-[#19152B] border border-white/5">
               <div>
                 <h4 className="text-xs font-semibold text-white">
-                  Exportar Todos os Meus Dados
+                  Exportar Dados Cadastrais e Estrutura (JSON)
                 </h4>
                 <p className="text-[11px] text-zinc-400">
-                  Faça o download de uma cópia em formato JSON de todas as suas informações
+                  Baixe um arquivo JSON com seu perfil real, contas, cartões e categorias
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={handleExportData}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 hover:text-white border border-white/10 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 hover:text-white border border-white/10 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Download size={14} />
                 <span>Exportar JSON</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* 4. MODAL: CONECTAR BANCO OPEN FINANCE */}
-      {showConnectBankModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="w-full max-w-lg bg-[#131024] border border-white/10 rounded-2xl p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-white/5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-[#19152B] border border-white/5">
               <div>
-                <h3 className="text-base font-bold text-white tracking-tight">
-                  Conectar Nova Instituição
-                </h3>
-                <p className="text-xs text-zinc-400">
-                  Open Finance Brasil — Dados protegidos por criptografia de ponta a ponta
+                <h4 className="text-xs font-semibold text-white">
+                  Extrato Bancário Unificado (CSV / PDF)
+                </h4>
+                <p className="text-[11px] text-zinc-400">
+                  Acesse a central de relatórios para exportar todas as movimentações financeiras
                 </p>
               </div>
-              <button
-                onClick={() => setShowConnectBankModal(false)}
-                className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
 
-            <div className="grid grid-cols-2 gap-3 max-h-72 overflow-y-auto pr-1">
-              {[
-                { name: "Banco do Brasil", initials: "BB", color: "#F7D117" },
-                { name: "Itaú Unibanco", initials: "IT", color: "#EC7000" },
-                { name: "Bradesco", initials: "BD", color: "#CC092F" },
-                { name: "Caixa Econômica", initials: "CX", color: "#0066B3" },
-                { name: "Santander", initials: "ST", color: "#EC0000" },
-                { name: "BTG Pactual", initials: "BT", color: "#001E62" },
-              ].map((b) => (
-                <button
-                  key={b.name}
-                  type="button"
-                  onClick={() => handleAddBank(b.name, b.initials, b.color)}
-                  className="p-3.5 rounded-xl bg-[#19152B] hover:bg-[#201b38] border border-white/5 hover:border-white/20 transition-all flex items-center gap-3 cursor-pointer text-left"
-                >
-                  <div
-                    className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs"
-                    style={{ backgroundColor: `${b.color}20`, color: b.color }}
-                  >
-                    {b.initials}
-                  </div>
-                  <span className="text-xs font-semibold text-white">{b.name}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowConnectBankModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white cursor-pointer"
+              <Link
+                href="/relatorios"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#D6B2FF]/15 hover:bg-[#D6B2FF]/25 text-[#D6B2FF] border border-[#D6B2FF]/30 text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
               >
-                Cancelar
-              </button>
+                <span>Ir para Relatórios</span>
+                <ExternalLink size={14} />
+              </Link>
             </div>
           </div>
         </div>
       )}
 
-      {/* 5. MODAL: ALTERAR SENHA */}
-      {showPasswordModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-          <div className="w-full max-w-md bg-[#131024] border border-white/10 rounded-2xl p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-white/5">
-              <h3 className="text-base font-bold text-white tracking-tight">
-                Alterar Senha de Acesso
-              </h3>
-              <button
-                onClick={() => setShowPasswordModal(false)}
-                className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      {/* MODAL: CADASTRAR NOVA CONTA BANCÁRIA REAL */}
+      <GlassModal
+        isOpen={showNewAccountModal}
+        onClose={() => setShowNewAccountModal(false)}
+        icon={<Landmark size={18} className="text-[#4DE8B3]" />}
+        title="Nova Conta Bancária"
+        subtitle="Cadastre uma conta real vinculada ao seu painel financeiro"
+        maxWidthClass="max-w-md"
+        zIndexClass="z-50"
+        onSubmit={handleCreateAccount}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={isCreatingAccount}
+              onClick={() => setShowNewAccountModal(false)}
+              className="glass-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={isCreatingAccount}
+              className="glass-btn-primary"
+            >
+              {isCreatingAccount ? "Criando..." : "Criar Conta"}
+            </button>
+          </>
+        }
+      >
+        <div>
+          <label className="glass-label">Nome do Banco / Conta</label>
+          <input
+            type="text"
+            required
+            maxLength={50}
+            value={newAccountName}
+            onChange={(e) => setNewAccountName(e.target.value)}
+            placeholder="Ex: Nubank, Banco Inter, BB..."
+            className="glass-input text-xs"
+          />
+        </div>
 
-            <form onSubmit={handleChangePassword} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[11px] text-zinc-400 font-medium block">
-                  Senha Atual
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
-                />
-              </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="glass-label">Tipo da Conta</label>
+            <select
+              value={newAccountType}
+              onChange={(e) =>
+                setNewAccountType(
+                  e.target.value as "CORRENTE" | "POUPANCA" | "UNIVERSITARIA"
+                )
+              }
+              className="glass-input text-xs cursor-pointer"
+            >
+              <option value="CORRENTE">Conta corrente</option>
+              <option value="POUPANCA">Reserva estudantil</option>
+              <option value="UNIVERSITARIA">Conta universitária</option>
+            </select>
+          </div>
 
-              <div className="space-y-1">
-                <label className="text-[11px] text-zinc-400 font-medium block">
-                  Nova Senha
-                </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo de 8 caracteres"
-                  className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] text-zinc-400 font-medium block">
-                  Confirmar Nova Senha
-                </label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Repita a nova senha"
-                  className="w-full bg-[#19152B] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#D6B2FF] transition-colors"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPasswordModal(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#D6B2FF] hover:bg-[#c79efc] text-[#0B0914] font-bold text-xs transition-colors cursor-pointer shadow-md"
-                >
-                  Salvar Nova Senha
-                </button>
-              </div>
-            </form>
+          <div>
+            <label className="glass-label">Saldo Inicial (R$)</label>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={newAccountBalance}
+              onChange={(e) => setNewAccountBalance(e.target.value)}
+              placeholder="0,00"
+              className="glass-input text-xs tabular-nums"
+            />
           </div>
         </div>
-      )}
+
+        <div>
+          <label className="glass-label">Cor de Destaque</label>
+          <div className="flex flex-wrap items-center gap-2">
+            {ACCOUNT_COLOR_OPTIONS.map((hex) => {
+              const isSelected =
+                newAccountColor.toLowerCase() === hex.toLowerCase();
+              return (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => setNewAccountColor(hex)}
+                  aria-label={`Cor ${hex}`}
+                  className={`w-7 h-7 rounded-full transition-transform cursor-pointer border ${
+                    isSelected
+                      ? "ring-2 ring-white ring-offset-2 ring-offset-[#11131c] scale-110 border-white/70"
+                      : "border-white/20 opacity-80 hover:opacity-100"
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              );
+            })}
+          </div>
+        </div>
+      </GlassModal>
     </div>
   );
 }
