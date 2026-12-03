@@ -1,0 +1,40 @@
+### 1. Dashboard sem token (espera 401 Unauthorized)
+GET http://localhost:8080/api/dashboard
+Accept: application/json
+
+### 2. Login do usuário seed (salva token automaticamente)
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "pedro@ufal.br",
+  "senha": "123456"
+}
+
+> {% client.global.set("auth_token", response.body.token); %}
+
+### 3. Consultar perfil do usuário autenticado
+GET http://localhost:8080/api/usuarios/me
+Authorization: Bearer {{auth_token}}
+Accept: application/json
+
+### 4. Atualizar perfil e tema do usuário autenticado
+PUT http://localhost:8080/api/usuarios/me
+Authorization: Bearer {{auth_token}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "nome": "Pedro Vinicius",
+  "universidade": "UFAL",
+  "curso": "Ciência da Computação",
+  "semestre": "5º Semestre",
+  "matriculaRa": "2024018492",
+  "tema": "LIGHT"
+}
+
+### 5. Consultar Dashboard consolidado da competência 11/2026
+GET http://localhost:8080/api/dashboard?mes=11&ano=2026
+Authorization: Bearer {{auth_token}}
+Accept: application/json
